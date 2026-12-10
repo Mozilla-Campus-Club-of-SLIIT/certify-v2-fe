@@ -121,7 +121,7 @@ export default function TemplateUploadPage() {
               Upload Another Template
             </button>
             <Link
-              to="/"
+              to="/admin"
               className="block py-2.25 rounded-lg border-none bg-transparent text-[#0F172A] font-semibold text-[13px] font-['Poppins',system-ui,sans-serif] no-underline hover:opacity-75"
             >
               Back to Dashboard
