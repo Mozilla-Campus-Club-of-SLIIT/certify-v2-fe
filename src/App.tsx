@@ -9,6 +9,7 @@ import IssueCertificatePage from "./pages/admin/IssueCertificatePage";
 import TemplateUploadPage from "./pages/admin/TemplateUploadPage";
 import BadgeTemplateUploadPage from "./pages/admin/BadgeTemplateUploadPage";
 import IssueBadgePage from "./pages/admin/IssueBadgePage";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import BadgeVerifyPage from "./pages/BadgeVerifyPage";
 
 function App() {
@@ -23,6 +24,7 @@ function App() {
             <Route path="badges/verify" element={<BadgeVerifyPage />} />
 
             <Route element={<ProtectedRoute />}>
+              <Route path="admin" element={<AdminDashboardPage />} />
               <Route path="admin/certificates/new" element={<IssueCertificatePage />} />
               <Route path="admin/templates/new" element={<TemplateUploadPage />} />
               <Route path="admin/badges/new" element={<IssueBadgePage />} />

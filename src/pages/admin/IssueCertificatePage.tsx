@@ -217,6 +217,12 @@ export default function IssueCertificatePage() {
             >
               Issue Another
             </button>
+            <Link
+              to="/admin"
+              className="block py-2.25 rounded-lg border-none bg-transparent text-[#6D6D6D] font-semibold text-[13px] font-['Poppins',system-ui,sans-serif] no-underline hover:opacity-75"
+            >
+              Back to Dashboard
+            </Link>
           </div>
         </div>
       </div>
