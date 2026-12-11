@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import authFetch from "../../lib/authFetch";
 
 interface Template {
@@ -55,7 +55,12 @@ const inputTailwind =
   "w-full h-[34px] bg-[#F5F5F5] rounded-[6px] border-none px-3 font-['Poppins',system-ui,sans-serif] text-[12px] outline-none text-[#1E1E1E] placeholder:text-[#A6A6A6] focus:ring-2 focus:ring-[#F47624] transition-all";
 
 export default function IssueCertificatePage() {
-  const [form, setForm] = useState<FormData>(EMPTY_FORM);
+  const [searchParams] = useSearchParams();
+  // ?template_id= preselects a template, e.g. from the template library.
+  const [form, setForm] = useState<FormData>(() => {
+    const preselected = searchParams.get("template_id") ?? "";
+    return { ...EMPTY_FORM, template_id: /^\d+$/.test(preselected) ? preselected : "" };
+  });
   const [templates, setTemplates] = useState<Template[]>([]);
   const [templatesLoading, setTemplatesLoading] = useState(true);
   const [templatesError, setTemplatesError] = useState("");
@@ -79,6 +84,12 @@ export default function IssueCertificatePage() {
           ? data
           : data.templates ?? data.data ?? [];
         setTemplates(list);
+        // Drop a preselected ID that matches no template.
+        setForm((prev) =>
+          !prev.template_id || list.some((t) => String(t.id) === prev.template_id)
+            ? prev
+            : { ...prev, template_id: "" },
+        );
       } catch {
         setTemplatesError(
           "Could not load templates - enter template ID manually.",
