@@ -11,6 +11,7 @@ import BadgeTemplateUploadPage from "./pages/admin/BadgeTemplateUploadPage";
 import IssueBadgePage from "./pages/admin/IssueBadgePage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import BadgeVerifyPage from "./pages/BadgeVerifyPage";
+import TemplateLibraryPage from "./pages/admin/TemplateLibraryPage";
 
 function App() {
   return (
@@ -26,8 +27,10 @@ function App() {
             <Route element={<ProtectedRoute />}>
               <Route path="admin" element={<AdminDashboardPage />} />
               <Route path="admin/certificates/new" element={<IssueCertificatePage />} />
+              <Route path="admin/templates" element={<TemplateLibraryPage key="certificate" kind="certificate" />} />
               <Route path="admin/templates/new" element={<TemplateUploadPage />} />
               <Route path="admin/badges/new" element={<IssueBadgePage />} />
+              <Route path="admin/badges/templates" element={<TemplateLibraryPage key="badge" kind="badge" />} />
               <Route path="admin/badges/templates/new" element={<BadgeTemplateUploadPage />} />
             </Route>
           </Routes>

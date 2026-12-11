@@ -6,6 +6,7 @@ import {
   ArrowRight,
   FilePlus2,
   ImagePlus,
+  LayoutGrid,
   Loader2,
   RotateCw,
   Upload,
@@ -106,8 +107,20 @@ const QUICK_ACTIONS = [
     description: "Add a new badge design.",
     icon: ImagePlus,
   },
-  // TODO: add the certificate list (#36), badge list (#38) and template
-  // library (#39) pages here once those routes exist.
+  {
+    to: "/admin/templates",
+    label: "Certificate Templates",
+    description: "Browse uploaded certificate designs.",
+    icon: LayoutGrid,
+  },
+  {
+    to: "/admin/badges/templates",
+    label: "Badge Templates",
+    description: "Browse uploaded badge designs.",
+    icon: LayoutGrid,
+  },
+  // TODO: add the certificate list (#36) and badge list (#38) pages here
+  // once those routes exist.
 ];
 
 const font = "font-['Poppins',system-ui,sans-serif]";
