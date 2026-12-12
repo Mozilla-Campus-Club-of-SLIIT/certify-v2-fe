@@ -22,6 +22,8 @@ function Field({
 const inputTailwind =
   "w-full h-[34px] bg-[#F5F5F5] rounded-[6px] border-none px-3 font-['Poppins',system-ui,sans-serif] text-[12px] outline-none text-[#1E1E1E] placeholder:text-[#A6A6A6] focus:ring-2 focus:ring-[#F47624] transition-all";
 
+const MAX_TEMPLATE_FILE_SIZE_BYTES = 50 * 1024 * 1024;
+
 export default function BadgeTemplateUploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [templateName, setTemplateName] = useState("");
@@ -35,7 +37,19 @@ export default function BadgeTemplateUploadPage() {
   const [success, setSuccess] = useState(false);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFile(e.target.files?.[0] ?? null);
+    const nextFile = e.target.files?.[0] ?? null;
+    if (!nextFile) {
+      setFile(null);
+      return;
+    }
+    if (nextFile.size > MAX_TEMPLATE_FILE_SIZE_BYTES) {
+      setError("The file is larger than the 50MB limit. Please choose a smaller image.");
+      setFile(null);
+      e.target.value = "";
+      return;
+    }
+    setError("");
+    setFile(nextFile);
   };
 
   const resetForm = () => {
@@ -57,6 +71,11 @@ export default function BadgeTemplateUploadPage() {
       return;
     }
 
+    if (file.size > MAX_TEMPLATE_FILE_SIZE_BYTES) {
+      setError("The file is larger than the 50MB limit. Please choose a smaller image.");
+      return;
+    }
+
     const formData = new FormData();
     formData.append("template", file);
     formData.append("template_name", templateName.trim());
@@ -73,6 +92,10 @@ export default function BadgeTemplateUploadPage() {
       );
 
       if (!response.ok) {
+        if (response.status === 413) {
+          setError("The file is larger than the 50MB limit. Please choose a smaller image.");
+          return;
+        }
         const err = (await response.json().catch(() => ({}))) as {
           detail?: string;
         };
