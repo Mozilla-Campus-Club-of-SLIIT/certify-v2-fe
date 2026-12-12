@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowRight,
   FilePlus2,
+  FileText,
   ImagePlus,
   LayoutGrid,
   Loader2,
@@ -119,8 +120,13 @@ const QUICK_ACTIONS = [
     description: "Browse uploaded badge designs.",
     icon: LayoutGrid,
   },
-  // TODO: add the certificate list (#36) and badge list (#38) pages here
-  // once those routes exist.
+  {
+    to: "/admin/certificates",
+    label: "Certificates",
+    description: "Browse, revoke or restore issued certificates.",
+    icon: FileText,
+  },
+  // TODO: add the badge list (#38) page here once that route exists.
 ];
 
 const font = "font-['Poppins',system-ui,sans-serif]";
