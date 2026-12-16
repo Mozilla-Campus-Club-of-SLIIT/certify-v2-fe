@@ -2,6 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Upload } from "lucide-react";
 import authFetch from "../../lib/authFetch";
+import {
+  FILE_TOO_LARGE_MESSAGE,
+  isTooLarge,
+  uploadErrorMessage,
+} from "../../lib/templateUpload";
 
 function Field({
   label,
@@ -33,13 +38,27 @@ export default function BadgeTemplateUploadPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [fileError, setFileError] = useState("");
+  // Changing the key remounts the file input, so the same file can be picked again.
+  const [fileInputKey, setFileInputKey] = useState(0);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFile(e.target.files?.[0] ?? null);
+    const selected = e.target.files?.[0] ?? null;
+    setFileError("");
+
+    if (selected && isTooLarge(selected)) {
+      setFile(null);
+      setFileError(FILE_TOO_LARGE_MESSAGE);
+      e.target.value = "";
+      return;
+    }
+    setFile(selected);
   };
 
   const resetForm = () => {
     setFile(null);
+    setFileError("");
+    setFileInputKey((k) => k + 1);
     setTemplateName("");
     setTemplateFor("");
     setEventName("");
@@ -54,6 +73,11 @@ export default function BadgeTemplateUploadPage() {
 
     if (!file || !templateName.trim() || !issuerName.trim()) {
       setError("Please fill in all required fields.");
+      return;
+    }
+
+    if (isTooLarge(file)) {
+      setError(FILE_TOO_LARGE_MESSAGE);
       return;
     }
 
@@ -73,13 +97,8 @@ export default function BadgeTemplateUploadPage() {
       );
 
       if (!response.ok) {
-        const err = (await response.json().catch(() => ({}))) as {
-          detail?: string;
-        };
         setError(
-          typeof err.detail === "string"
-            ? err.detail
-            : "Failed to upload badge template.",
+          await uploadErrorMessage(response, "Failed to upload badge template."),
         );
         return;
       }
@@ -158,9 +177,10 @@ export default function BadgeTemplateUploadPage() {
             >
               <Upload className="text-[#1E1E1E] opacity-70 shrink-0" size={17} />
               <p className="m-0 text-[12px] font-medium font-['Poppins',system-ui,sans-serif] text-center tracking-[0.02em] text-[#1E1E1E] opacity-40 overflow-hidden text-ellipsis whitespace-nowrap w-full">
-                {file ? file.name : "Click to choose a PNG or JPG image"}
+                {file ? file.name : "Click to choose a PNG or JPG image (max 50MB)"}
               </p>
               <input
+                key={fileInputKey}
                 id="badge-template-file-input"
                 type="file"
                 accept="image/png,image/jpeg"
@@ -168,6 +188,14 @@ export default function BadgeTemplateUploadPage() {
                 className="hidden"
               />
             </label>
+            {fileError && (
+              <p
+                role="alert"
+                className="m-0 text-[11px] font-['Poppins',system-ui,sans-serif] text-[#c0392b]"
+              >
+                {fileError}
+              </p>
+            )}
           </Field>
 
           <Field label="Template Name" required>

@@ -2,6 +2,14 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Upload } from "lucide-react";
 import authFetch from "../../lib/authFetch";
+import {
+  FILE_TOO_LARGE_MESSAGE,
+  isPdfFile,
+  isTooLarge,
+  isValidHexColor,
+  toPickerColor,
+  uploadErrorMessage,
+} from "../../lib/templateUpload";
 
 function Field({
   label,
@@ -37,13 +45,33 @@ export default function TemplateUploadPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [fileError, setFileError] = useState("");
+  // Changing the key remounts the file input, so the same file can be picked again.
+  const [fileInputKey, setFileInputKey] = useState(0);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFile(e.target.files?.[0] ?? null);
+    const selected = e.target.files?.[0] ?? null;
+    setFileError("");
+
+    if (selected && !isPdfFile(selected)) {
+      setFile(null);
+      setFileError("Certificate templates must be PDF files.");
+      e.target.value = "";
+      return;
+    }
+    if (selected && isTooLarge(selected)) {
+      setFile(null);
+      setFileError(FILE_TOO_LARGE_MESSAGE);
+      e.target.value = "";
+      return;
+    }
+    setFile(selected);
   };
 
   const resetForm = () => {
     setFile(null);
+    setFileError("");
+    setFileInputKey((k) => k + 1);
     setFontSize("");
     setFontColor("#F47624");
     setNameXPos("");
@@ -62,6 +90,21 @@ export default function TemplateUploadPage() {
 
     if (!file || !fontSize || !fontColor || !nameXPos || !nameYPos) {
       setError("Please fill in all required fields.");
+      return;
+    }
+
+    if (!isPdfFile(file)) {
+      setError("Certificate templates must be PDF files.");
+      return;
+    }
+
+    if (isTooLarge(file)) {
+      setError(FILE_TOO_LARGE_MESSAGE);
+      return;
+    }
+
+    if (!isValidHexColor(fontColor)) {
+      setError("Font color must be a hex color like #F70 or #F47624.");
       return;
     }
 
@@ -85,7 +128,9 @@ export default function TemplateUploadPage() {
       );
 
       if (!response.ok) {
-        setError("Failed to upload template.");
+        setError(
+          await uploadErrorMessage(response, "Failed to upload template."),
+        );
         return;
       }
 
@@ -133,7 +178,12 @@ export default function TemplateUploadPage() {
   }
 
   const isDisabled =
-    submitting || !file || !fontSize || !fontColor || !nameXPos || !nameYPos;
+    submitting ||
+    !file ||
+    !fontSize ||
+    !isValidHexColor(fontColor) ||
+    !nameXPos ||
+    !nameYPos;
 
   return (
     <div className="flex-1 bg-[#FAFAFA] px-3 py-7.5 sm:py-[42px] flex flex-col items-center">
@@ -162,16 +212,25 @@ export default function TemplateUploadPage() {
             >
               <Upload className="text-[#1E1E1E] opacity-70 shrink-0" size={17} />
               <p className="m-0 text-[12px] font-medium font-['Poppins',system-ui,sans-serif] text-center tracking-[0.02em] text-[#1E1E1E] opacity-40 overflow-hidden text-ellipsis whitespace-nowrap w-full">
-                {file ? file.name : "Click to choose a PDF or image"}
+                {file ? file.name : "Click to choose a PDF (max 50MB)"}
               </p>
               <input
+                key={fileInputKey}
                 id="template-file-input"
                 type="file"
-                accept="application/pdf,image/*"
+                accept="application/pdf"
                 onChange={handleFileChange}
                 className="hidden"
               />
             </label>
+            {fileError && (
+              <p
+                role="alert"
+                className="m-0 text-[11px] font-['Poppins',system-ui,sans-serif] text-[#c0392b]"
+              >
+                {fileError}
+              </p>
+            )}
           </Field>
 
           {/* First grid */}
@@ -192,13 +251,13 @@ export default function TemplateUploadPage() {
               <div className="flex w-full h-[34px] rounded-[6px] overflow-hidden bg-[#F5F5F5] focus-within:ring-2 focus-within:ring-[#F47624] transition-all">
                 <label
                   className="relative w-[33px] shrink-0 cursor-pointer"
-                  style={{ backgroundColor: fontColor }}
+                  style={{ backgroundColor: toPickerColor(fontColor) }}
                   title="Pick a colour"
                 >
                   <input
                     id="font-color-picker"
                     type="color"
-                    value={/^#[0-9a-fA-F]{6}$/.test(fontColor) ? fontColor : "#000000"}
+                    value={toPickerColor(fontColor)}
                     onChange={(e) => setFontColor(e.target.value.toUpperCase())}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   />
@@ -209,10 +268,19 @@ export default function TemplateUploadPage() {
                   required
                   placeholder="#F47624"
                   value={fontColor}
-                  onChange={(e) => setFontColor(e.target.value)}
+                  onChange={(e) => setFontColor(e.target.value.trim())}
+                  aria-invalid={!isValidHexColor(fontColor)}
                   className={`${inputTailwind} rounded-none focus:ring-0`}
                 />
               </div>
+              {fontColor && !isValidHexColor(fontColor) && (
+                <p
+                  role="alert"
+                  className="m-0 text-[11px] font-['Poppins',system-ui,sans-serif] text-[#c0392b]"
+                >
+                  Use a hex color like #F70 or #F47624.
+                </p>
+              )}
             </Field>
 
             <Field label="Name X Position" required>

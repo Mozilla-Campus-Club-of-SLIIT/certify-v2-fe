@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { AlertCircle, Ban, Loader2 } from "lucide-react";
+import { AlertCircle, Ban, CheckCircle2, Loader2, RotateCcw, ShieldCheck, X } from "lucide-react";
 import PDFViewer from "../components/PDFViewer";
 import CertificateVerificationPanel from "../components/CertificateVerificationPanel";
+import RevokeCertificateModal, { type RevokeAction } from "../components/RevokeCertificateModal";
+import { AdminRequestError, setCertificateRevoked } from "../lib/adminCertificates";
+import { useAuth } from "../lib/useAuth";
 import {
   fetchCertificateVerification,
   type CertificateVerification,
@@ -12,6 +15,59 @@ const API = import.meta.env.VITE_PUBLIC_BACKEND_API;
 
 const NOT_FOUND_MESSAGE = "Certificate not found. Please check the ID and try again.";
 const REVOKED_MESSAGE = "This certificate has been revoked and is no longer valid.";
+// Certificate box limits: the largest size, and the smallest useful size.
+const CERTIFICATE_MAX_HEIGHT = 540;
+// Height cap as a share of the window width (keeps the certificate in proportion on narrow screens).
+const CERTIFICATE_HEIGHT_PER_WIDTH = 0.55;
+const CERTIFICATE_MIN_HEIGHT = 165;
+// Space kept under the Download button so it doesn't touch the footer.
+const BUTTON_BOTTOM_GAP = 16;
+
+/**
+ * Height for the certificate box so that the certificate and the full
+ * Download button fit in the first screen (between header and footer).
+ * Re-measured whenever the scroll area or the window changes size.
+ */
+function useFitToScreenHeight(enabled: boolean) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const scrollArea = box?.closest("main");
+    if (!enabled || !box || !scrollArea) return;
+
+    const measure = () => {
+      const button = buttonRef.current;
+      const buttonSpace = button
+        ? button.offsetHeight + parseFloat(getComputedStyle(button).marginTop || "0") + BUTTON_BOTTOM_GAP
+        : 0;
+      // Distance from the top of the scroll area's content to the box.
+      const boxTop =
+        box.getBoundingClientRect().top - scrollArea.getBoundingClientRect().top + scrollArea.scrollTop;
+      const available = scrollArea.clientHeight - boxTop - buttonSpace;
+            const cap = Math.min(window.innerWidth * CERTIFICATE_HEIGHT_PER_WIDTH, CERTIFICATE_MAX_HEIGHT);
+      setHeight(Math.round(Math.max(CERTIFICATE_MIN_HEIGHT, Math.min(available, cap))));
+    };
+
+    // ResizeObserver also fires once right away, which gives the first measurement.
+    // The content wrapper is watched too: when something appears above the
+    // certificate (e.g. the admin bar after sign-in is checked), the box moves
+    // down although the scroll area keeps its size.
+    const observer = new ResizeObserver(measure);
+    observer.observe(scrollArea);
+    if (box.parentElement) observer.observe(box.parentElement);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [enabled]);
+
+  return { boxRef, buttonRef, height };
+}
+
 const PREVIEW_FAILED_MESSAGE =
   "The certificate details are shown above, but its PDF preview could not be generated right now. Please try again later.";
 
@@ -27,6 +83,13 @@ function PreviewPage() {
   const [previewError, setPreviewError] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>("");
+  // Admin-only: revoke/restore. Bumping reloadKey loads the certificate again.
+  const { isAdmin, promptSignIn } = useAuth();
+  const [reloadKey, setReloadKey] = useState(0);
+  const [adminAction, setAdminAction] = useState<RevokeAction | null>(null);
+  const [adminMessage, setAdminMessage] = useState<{ kind: "success" | "error"; text: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,7 +174,7 @@ function PreviewPage() {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [certificateId]);
+  }, [certificateId, reloadKey]);
 
   const handleDownload = () => {
     if (!certificateBlob) return;
@@ -124,14 +187,38 @@ function PreviewPage() {
   };
 
   const isRevoked = Boolean(verification?.revoked) || revokedWithoutDetails;
+  const showCertificate = Boolean(certificateImg) && !isRevoked && !loading && !error;
+  const fit = useFitToScreenHeight(showCertificate);
+
+  const confirmAdminAction = async (reason: string) => {
+    if (!adminAction) return;
+    const revoking = adminAction === "revoke";
+    try {
+      const result = await setCertificateRevoked(certificateId, revoking, reason);
+      setAdminMessage({ kind: "success", text: result.message });
+      setAdminAction(null);
+      setReloadKey((n) => n + 1);
+    } catch (err) {
+      if (err instanceof AdminRequestError && (err.status === 404 || err.status === 401)) {
+        setAdminAction(null);
+        setAdminMessage({ kind: "error", text: err.message });
+        if (err.status === 401) promptSignIn();
+        else setReloadKey((n) => n + 1);
+        return;
+      }
+      throw err; // shown inside the dialog
+    }
+  };
+
+  const showAdminPanel = isAdmin && !loading && !error && (verification || revokedWithoutDetails);
 
   return (
-    <section className="flex-1 bg-[#FAFAFA] flex flex-col items-center px-3 pt-7.5 sm:pt-[52px] pb-9 sm:pb-[48px] font-['Poppins',system-ui,sans-serif]">
+    <section className="flex-1 bg-[#FAFAFA] flex flex-col items-center px-3 pt-7.5 sm:pt-8 pb-9 sm:pb-[48px] font-['Poppins',system-ui,sans-serif]">
       <h1 className="m-0 font-semibold text-[24px] sm:text-[45px] leading-[1.2] text-black text-center">
         Certificate Preview
       </h1>
 
-      <div className="w-full max-w-[675px] mt-6 sm:mt-[52px] flex flex-col items-center">
+      <div className="w-full max-w-[820px] mt-6 sm:mt-7 flex flex-col items-center">
         {loading && (
           <div className="flex items-center gap-2.25 py-12 text-[#6D6D6D] text-[14px]">
             <Loader2 className="w-3.75 h-3.75 animate-spin text-[#F47624]" />
@@ -153,9 +240,99 @@ function PreviewPage() {
           </div>
         )}
 
+        {adminMessage && !loading && (
+          <div
+            role={adminMessage.kind === "error" ? "alert" : "status"}
+            className={`w-full mb-4 flex items-start gap-2 px-3 py-2.5 rounded-[6px] text-[13px] border ${
+              adminMessage.kind === "success"
+                ? "bg-[#EEF8F0] border-[#BFE3C7] text-[#1E7B34]"
+                : "bg-[#fdf0ef] border-[#f5c6c2] text-[#c0392b]"
+            }`}
+          >
+            {adminMessage.kind === "success" ? (
+              <CheckCircle2 size={16} className="shrink-0 mt-[1px]" />
+            ) : (
+              <AlertCircle size={16} className="shrink-0 mt-[1px]" />
+            )}
+            <span className="flex-1">{adminMessage.text}</span>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => setAdminMessage(null)}
+              className="p-0 bg-transparent border-none text-current cursor-pointer opacity-70 hover:opacity-100"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        {showAdminPanel && (
+          <div
+            id="admin-revoke-panel"
+            className="w-full mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 rounded-[10px] bg-white border border-dashed border-[#F7D3B8]"
+          >
+            <span className="flex items-center gap-2 text-[13px] text-[#0F172A]">
+              <ShieldCheck size={16} className="text-[#F47624] shrink-0" />
+              Admin: this certificate is{" "}
+              <strong className={isRevoked ? "text-[#c0392b]" : "text-[#1E7B34]"}>
+                {isRevoked ? "revoked" : "active"}
+              </strong>
+            </span>
+            {isRevoked ? (
+              <button
+                id="admin-restore-button"
+                type="button"
+                onClick={() => setAdminAction("restore")}
+                className="self-start sm:self-auto inline-flex items-center gap-1 px-3 py-1.5 rounded-[6px] border border-[#BFE3C7] bg-white text-[12px] font-medium text-[#1E7B34] cursor-pointer hover:bg-[#EEF8F0]"
+              >
+                <RotateCcw size={13} /> Restore
+              </button>
+            ) : (
+              <button
+                id="admin-revoke-button"
+                type="button"
+                onClick={() => setAdminAction("revoke")}
+                className="self-start sm:self-auto inline-flex items-center gap-1 px-3 py-1.5 rounded-[6px] border border-[#f5c6c2] bg-white text-[12px] font-medium text-[#c0392b] cursor-pointer hover:bg-[#fdf0ef]"
+              >
+                <Ban size={13} /> Revoke
+              </button>
+            )}
+          </div>
+        )}
+
         {!loading && !error && (
           <>
-            {verification && <CertificateVerificationPanel certificate={verification} />}
+            {/* The certificate itself comes first; its details follow below. */}
+            {certificateImg && !isRevoked && (
+              <>
+                <div
+                  ref={fit.boxRef}
+                  className="w-full h-[min(55vw,540px)] min-h-[165px]"
+                  style={fit.height ? { height: fit.height } : undefined}
+                >
+                  <PDFViewer url={certificateImg} />
+                </div>
+
+                <button
+                  ref={fit.buttonRef}
+                  id="download-certificate-button"
+                  onClick={handleDownload}
+                  className="mt-5 w-full max-w-[315px] h-[42px] sm:h-[51px] rounded-[3px] border-none bg-[#F47624] text-white text-[15px] sm:text-[21px] font-medium cursor-pointer transition-colors hover:bg-[#E36614] active:scale-[0.99]"
+                >
+                  Download as PDF
+                </button>
+              </>
+            )}
+
+            {previewError && !isRevoked && (
+              <p
+                role="status"
+                className="m-0 w-full flex items-start gap-2 py-3 px-4.5 bg-[#FFF8F3] text-[#A35214] rounded-[4px] border border-[#F7D3B8] text-[13px]"
+              >
+                <AlertCircle size={15} className="shrink-0 mt-[2px]" />
+                {previewError}
+              </p>
+            )}
 
             {revokedWithoutDetails && (
               <p
@@ -167,34 +344,30 @@ function PreviewPage() {
               </p>
             )}
 
-            {previewError && !isRevoked && (
-              <p
-                role="status"
-                className="m-0 mt-5 flex items-start gap-2 py-3 px-4.5 bg-[#FFF8F3] text-[#A35214] rounded-[4px] border border-[#F7D3B8] text-[13px]"
+            {verification && (
+              <div
+                className={`w-full ${
+                  (certificateImg && !isRevoked) || (previewError && !isRevoked)
+                    ? "mt-8 sm:mt-10"
+                    : ""
+                }`}
               >
-                <AlertCircle size={15} className="shrink-0 mt-[2px]" />
-                {previewError}
-              </p>
-            )}
-
-            {certificateImg && !isRevoked && (
-              <>
-                <div className={`w-full h-[min(46.5vw,450px)] min-h-[165px] ${verification ? "mt-6 sm:mt-8" : ""}`}>
-                  <PDFViewer url={certificateImg} />
-                </div>
-
-                <button
-                  id="download-certificate-button"
-                  onClick={handleDownload}
-                  className="mt-7.5 sm:mt-[63px] w-full max-w-[315px] h-[42px] sm:h-[51px] rounded-[3px] border-none bg-[#F47624] text-white text-[15px] sm:text-[21px] font-medium cursor-pointer transition-colors hover:bg-[#E36614] active:scale-[0.99]"
-                >
-                  Download as PDF
-                </button>
-              </>
+                <CertificateVerificationPanel certificate={verification} />
+              </div>
             )}
           </>
         )}
       </div>
+
+      {adminAction && (
+        <RevokeCertificateModal
+          action={adminAction}
+          certificateId={certificateId}
+          recipientName={verification?.recipient_name}
+          onConfirm={confirmAdminAction}
+          onClose={() => setAdminAction(null)}
+        />
+      )}
     </section>
   );
 }

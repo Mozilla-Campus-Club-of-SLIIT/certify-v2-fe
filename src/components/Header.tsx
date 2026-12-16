@@ -6,7 +6,9 @@ import { useAuth } from "../lib/useAuth";
 
 const ADMIN_ROUTES = [
   { label: "Dashboard", to: "/admin" },
+  { label: "Certificates", to: "/admin/certificates" },
   { label: "Issue Certificate", to: "/admin/certificates/new" },
+  { label: "Bulk Issue Certificates", to: "/admin/certificates/bulk" },
   { label: "Certificate Templates", to: "/admin/templates" },
   { label: "Upload Template", to: "/admin/templates/new" },
   { label: "Issue Badge", to: "/admin/badges/new" },

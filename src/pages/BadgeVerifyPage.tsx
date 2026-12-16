@@ -60,7 +60,7 @@ export default function BadgeVerifyPage() {
             } else {
                 setError("Invalid response from server.");
             }
-        } catch (err) {
+        } catch {
             setError("An error occurred while connecting to the server.");
         } finally {
             setLoading(false);
